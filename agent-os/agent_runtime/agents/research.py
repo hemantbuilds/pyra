@@ -44,6 +44,7 @@ _ALLOWED_TOOLS = [
     "get_installed_tool_versions",
     "list_directory",
     "read_text_file",
+    "web_search",
 ]
 
 
@@ -126,6 +127,11 @@ class ResearchAgent(PydanticAISpecialistAgent):
             def read_text_file(ctx: RunContext[SpecialistDeps], path: str) -> dict[str, Any]:
                 """Read a text file inside approved project roots via Device Broker."""
                 return _broker_call(ctx.deps, "read_text_file", {"path": path})
+
+            @agent.tool
+            def web_search(ctx: RunContext[SpecialistDeps], query: str) -> dict[str, Any]:
+                """External web search via Device Broker. Returns titles, URLs, and snippets."""
+                return _broker_call(ctx.deps, "web_search", {"query": query, "max_results": 5})
 
         return [_register]
 

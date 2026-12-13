@@ -69,6 +69,18 @@ def master_interact(
     return orchestrator.handle(req)
 
 
+@app.get("/dot/v1/health")
+def dot_health() -> dict:
+    """Dot is in-process with Master. This confirms the integration route is up."""
+    return {
+        "status": "ok",
+        "service": "dot",
+        "embedded": True,
+        "master": "ok",
+        "interact": "/dot/v1/interact",
+    }
+
+
 @app.post("/dot/v1/interact", response_model=InteractResponse)
 def dot_interact(
     req: InteractRequest,

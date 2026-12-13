@@ -179,6 +179,23 @@ def deterministic_intent(text: str) -> Intent:
     if re.search(r"(?i)\bfile info\b|\bstat\b .+", text):
         return Intent(kind=IntentKind.DEVICE_FILE_INFO, risk_level=RiskLevel.L0, confidence=0.85, notes="deterministic")
 
+    if any(p in t for p in (
+        "desktop session", "what desktop", "display session",
+        "can you see the desktop", "desktop status", "which display",
+    )):
+        return Intent(kind=IntentKind.DESKTOP_STATUS, risk_level=RiskLevel.L0, confidence=0.9, notes="deterministic")
+
+    if re.search(r"(?i)\b(search( the)?( web| internet)? for|web search|look up)\b", text):
+        return Intent(kind=IntentKind.WEB_SEARCH, risk_level=RiskLevel.L0, confidence=0.9, notes="deterministic")
+
+    if re.search(r"(?i)\b(open|launch|start)\b", text) and any(
+        name in t for name in (
+            "terminal", "file manager", "text editor", "firefox", "chromium",
+            "mousepad", "pcmanfm", "lxterminal", "browser",
+        )
+    ):
+        return Intent(kind=IntentKind.LAUNCH_APPLICATION, risk_level=RiskLevel.L1, confidence=0.9, notes="deterministic")
+
     discovery_keys = (
         "check the devices", "devices connected", "connected devices",
         "hardware discovery", "discover hardware", "enumerate hardware",

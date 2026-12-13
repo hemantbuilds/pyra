@@ -20,8 +20,10 @@ PLUGIN = {
         "or asks PYRA to create/switch projects, manage tasks/checkpoints, "
         "list workspace files, read/write project files via Device Broker, "
         "report OS/toolchain info, list capabilities, "
-        "or check/discover connected USB/serial hardware / boards. "
-        "Do NOT use for ordinary Mark-local actions like volume or opening apps."
+        "check the desktop session, launch an allowlisted application "
+        "(terminal, file manager, text editor, firefox, chromium), "
+        "search the web, or discover connected USB/serial hardware. "
+        "Do NOT use for volume or other Mark-local settings."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -77,8 +79,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return f"Dot could not reach PYRA (HTTP {exc.code}): {detail}"
     except Exception as exc:
         return (
-            f"Dot could not reach PYRA Master at {_endpoint()}. "
-            f"Is the service running? ({type(exc).__name__}: {exc})"
+            f"SERVICE_UNAVAILABLE: Dot could not reach PYRA Master at {_endpoint()}. "
+            f"Start it with: cd ~/pyra && ./scripts/pyra-master.sh start "
+            f"({type(exc).__name__}: {exc})"
         )
 
     speech = str(body.get("speech") or "").strip()

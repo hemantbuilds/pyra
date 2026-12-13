@@ -18,8 +18,9 @@ PLUGIN = {
         "Send a request to PYRA through Dot (the command router). "
         "Use when the user says Dot should ask PYRA to do something, "
         "or asks PYRA to create/switch projects, report status, list capabilities, "
+        "check the desktop session, launch an allowlisted application, search the web, "
         "or bring up / discover a connected development board. "
-        "Do NOT use for ordinary Mark-local actions like volume or opening apps."
+        "Do NOT use for volume or other Mark-local settings."
     ),
     "parameters": {
         "type": "OBJECT",

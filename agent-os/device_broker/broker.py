@@ -230,6 +230,7 @@ class DeviceBroker:
         op_id = new_operation_id()
         project_id = ctx.project_id or self.current_project_id()
         self._forced_project_id = project_id
+        self._call_principal = ctx.principal
 
         self.audit.record(
             operation_id=op_id,
@@ -423,6 +424,7 @@ class DeviceBroker:
             )
         finally:
             self._forced_project_id = None
+            self._call_principal = ""
 
     def _deny(
         self,
@@ -479,6 +481,24 @@ class DeviceBroker:
             )
         if tool_name == "serial_capture_passive" and isinstance(data, dict):
             return f"Captured {data.get('bytes_captured', 0)} serial bytes."
+        if tool_name == "desktop_session_info" and isinstance(data, dict):
+            if data.get("desktop_accessible"):
+                return (
+                    f"Desktop session is {data.get('session_type')} via {data.get('compositor') or 'unknown compositor'} "
+                    f"({data.get('wayland_display') or data.get('display')}). "
+                    "Keyboard/mouse synthesis is not available on this Wayland session."
+                )
+            return data.get("explanation") or "Desktop session is not accessible to this process."
+        if tool_name == "launch_application" and isinstance(data, dict):
+            return (
+                f"Launched {data.get('application')} as pid {data.get('pid')} "
+                f"in the {data.get('session_type')} session "
+                f"(wayland inherited: {data.get('wayland_inherited')})."
+            )
+        if tool_name == "web_search" and isinstance(data, dict):
+            n = data.get("result_count", 0)
+            first = (data.get("results") or [{}])[0]
+            return f"Web search returned {n} result(s). First: {first.get('title', '')} — {first.get('url', '')}"
         if tool_name == "program_firmware" and isinstance(data, dict):
             return f"Programmed {data.get('board_id')} ({data.get('artifact_sha256', '')[:12]}…)."
         if tool_name == "erase_flash" and isinstance(data, dict):

@@ -56,6 +56,7 @@ def build_default_registry(broker: "DeviceBroker") -> ToolRegistry:  # noqa: F82
         exec_tools,
         flash_tools,
         fs_tools,
+        host_tools,
         serial_tools,
         sysinfo_tools,
     )
@@ -68,4 +69,5 @@ def build_default_registry(broker: "DeviceBroker") -> ToolRegistry:  # noqa: F82
     build_tools.register(reg, broker)
     serial_tools.register(reg, broker)
     flash_tools.register(reg, broker)
+    host_tools.register(reg, broker)
     return reg

@@ -87,6 +87,24 @@ def handle_device(req: InteractRequest, intent: Intent) -> CapabilityResult:
                 return _err("Specify a path for file info.")
             return _call(client, "get_file_info", {"path": path}, project_id)
 
+        if intent.kind == IntentKind.DESKTOP_STATUS:
+            return _call(client, "desktop_session_info", {}, project_id)
+
+        if intent.kind == IntentKind.LAUNCH_APPLICATION:
+            app = _extract_app_name(text)
+            if not app:
+                return _err(
+                    "Name an allowlisted application: terminal, file manager, "
+                    "text editor, firefox, or chromium."
+                )
+            return _call(client, "launch_application", {"application": app}, project_id)
+
+        if intent.kind == IntentKind.WEB_SEARCH:
+            query = _extract_search_query(text)
+            if not query:
+                return _err("Say what to search for, for example: search the web for Zephyr RTOS.")
+            return _call(client, "web_search", {"query": query, "max_results": 5}, project_id)
+
         return _err(f"Unsupported device intent: {intent.kind.value}")
     except Exception as exc:  # noqa: BLE001
         return _err(f"Device Broker error: {exc}")
@@ -161,6 +179,35 @@ def _extract_write(text: str) -> tuple[Optional[str], Optional[str]]:
         return m.group(1), m.group(2)
     path = _extract_path(text)
     return path, None
+
+
+def _extract_app_name(text: str) -> Optional[str]:
+    t = text.lower()
+    ordered = (
+        ("file manager", "file_manager"),
+        ("text editor", "text_editor"),
+        ("lxterminal", "lxterminal"),
+        ("pcmanfm", "pcmanfm"),
+        ("mousepad", "mousepad"),
+        ("firefox", "firefox"),
+        ("chromium", "chromium"),
+        ("terminal", "terminal"),
+        ("browser", "browser"),
+    )
+    for needle, key in ordered:
+        if needle in t:
+            return key
+    return None
+
+
+def _extract_search_query(text: str) -> Optional[str]:
+    m = re.search(
+        r"(?i)(?:search(?:\s+the)?(?:\s+web|\s+internet)?\s+for|web search(?:\s+for)?|look up)\s+(.+)$",
+        text.strip(),
+    )
+    if not m:
+        return None
+    return m.group(1).strip(" .\"'")
 
 
 def _extract_version_command(text: str) -> Optional[list[str]]:
