@@ -4,7 +4,7 @@ Personal AI operating system for Linux, built around Mark-LIII on a Raspberry Pi
 
 **Flow:** Mark-LIII → Dot → PYRA Master → Project OS / Device Broker / Engineering OS
 
-**Docs:** [`docs/architecture/`](docs/architecture/) · [`docs/implementation/`](docs/implementation/) · [Project OS](docs/implementation/PROJECT_OS.md) · [Device Broker](docs/implementation/DEVICE_BROKER.md) · [Engineering OS](docs/implementation/ENGINEERING_OS.md)
+**Docs:** maintained separately and will be published here once finalized.
 
 ```bash
 # Mark face

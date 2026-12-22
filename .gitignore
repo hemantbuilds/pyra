@@ -7,6 +7,7 @@
 hailort.log
 .pytest_cache/
 agent-os/.venv/
+node_modules/
 
 # Mark secrets & personal data (also covered by Mark-LIII/.gitignore)
 Mark-LIII/config/api_keys.json
@@ -16,10 +17,27 @@ Mark-LIII/**/token*.json
 Mark-LIII/**/client_secret*.json
 .env
 .env.*
+
+# Temporary work, test and demo output
 .drive*
-.measure_work_20261214/
+.measure_work_*/
+.run/
+tmp*/
+phase7_demo_*/
+**/PyraWork/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.b64
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+
+# Documentation (published separately once finalized)
+docs/
 PYRA_Documentation_v5.2/
 PYRA_Documentation_v5.2_Clean/
 PYRA_Engineering_Completion_v5.2/
-tmppah8wbyy/
-docs/
