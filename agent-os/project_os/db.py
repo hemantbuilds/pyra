@@ -84,8 +84,9 @@ def connect(db_path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
-    conn.executescript(SCHEMA)
-    conn.commit()
+    from .migrations import apply_migrations
+
+    apply_migrations(conn, db_path, db_path.parent)
     return conn
 
 

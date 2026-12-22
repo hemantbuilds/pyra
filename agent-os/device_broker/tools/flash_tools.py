@@ -117,24 +117,31 @@ def program_firmware(
             "obtain a separate erase_flash approval first"
         )
 
+    identity = str(device_identity)
+    owner = getattr(broker, "_call_principal", None) or "broker"
+    broker.reservations.acquire(identity, owner=str(owner), device_path=identity)
+
     started = time.monotonic()
     runner = getattr(broker, "_program_runner", None)
-    if runner is not None:
-        result = runner(
-            artifact_path=str(path),
-            artifact_sha256=actual,
-            board_id=board_id,
-            device_identity=device_identity,
-            programmer=programmer,
-            memory_address=memory_address,
-            timeout_s=timeout_s or 60.0,
-        )
-    else:
-        # No live programmer backend configured — fail closed (never fake success).
-        raise FileNotFoundError(
-            f"programmer backend not configured for {programmer!r}; "
-            "cannot execute live programming on this host"
-        )
+    try:
+        if runner is not None:
+            result = runner(
+                artifact_path=str(path),
+                artifact_sha256=actual,
+                board_id=board_id,
+                device_identity=device_identity,
+                programmer=programmer,
+                memory_address=memory_address,
+                timeout_s=timeout_s or 60.0,
+            )
+        else:
+            # No live programmer backend configured — fail closed (never fake success).
+            raise FileNotFoundError(
+                f"programmer backend not configured for {programmer!r}; "
+                "cannot execute live programming on this host"
+            )
+    finally:
+        broker.reservations.release(identity, owner=str(owner))
 
     duration_ms = (time.monotonic() - started) * 1000.0
     ok = bool(result.get("success"))
@@ -168,18 +175,24 @@ def erase_flash(
     timeout_s: float | None = None,
     **_: Any,
 ) -> dict[str, Any]:
+    identity = str(device_identity)
+    owner = getattr(broker, "_call_principal", None) or "broker"
+    broker.reservations.acquire(identity, owner=str(owner), device_path=identity)
     runner = getattr(broker, "_erase_runner", None)
-    if runner is None:
-        raise FileNotFoundError(
-            f"erase backend not configured for {programmer!r}"
+    try:
+        if runner is None:
+            raise FileNotFoundError(
+                f"erase backend not configured for {programmer!r}"
+            )
+        result = runner(
+            board_id=board_id,
+            device_identity=device_identity,
+            programmer=programmer,
+            memory_address=memory_address,
+            timeout_s=timeout_s or 60.0,
         )
-    result = runner(
-        board_id=board_id,
-        device_identity=device_identity,
-        programmer=programmer,
-        memory_address=memory_address,
-        timeout_s=timeout_s or 60.0,
-    )
+    finally:
+        broker.reservations.release(identity, owner=str(owner))
     if not result.get("success"):
         raise RuntimeError(result.get("error") or "erase failed")
     return {

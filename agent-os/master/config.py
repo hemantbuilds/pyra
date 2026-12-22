@@ -16,6 +16,8 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8765
     token: str = "dev-local-token"
+    token_expires_at: str = ""
+    allow_unauthenticated: bool = False
     ollama_host: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
     work_root: Path = Path.home() / "PyraWork"
@@ -32,6 +34,9 @@ class Settings:
             host=_env("PYRA_HOST", "127.0.0.1"),
             port=int(_env("PYRA_PORT", "8765")),
             token=_env("PYRA_TOKEN", "dev-local-token"),
+            token_expires_at=_env("PYRA_TOKEN_EXPIRES_AT", ""),
+            allow_unauthenticated=_env("PYRA_ALLOW_UNAUTHENTICATED", "").lower()
+            in {"1", "true", "yes"},
             ollama_host=_env("OLLAMA_HOST", "http://127.0.0.1:11434"),
             ollama_model=_env("OLLAMA_MODEL", "qwen2.5:3b"),
             work_root=Path(_env("PYRA_WORK_ROOT", str(Path.home() / "PyraWork"))).expanduser(),

@@ -16,3 +16,10 @@ Mark-LIII/**/token*.json
 Mark-LIII/**/client_secret*.json
 .env
 .env.*
+.drive*
+.measure_work_20261214/
+PYRA_Documentation_v5.2/
+PYRA_Documentation_v5.2_Clean/
+PYRA_Engineering_Completion_v5.2/
+tmppah8wbyy
+docs/

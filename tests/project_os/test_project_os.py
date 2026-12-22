@@ -230,6 +230,7 @@ def test_fastapi_project_via_dot(work, monkeypatch):
         "/dot/v1/interact",
         json={"text": "Create a new drone development project.", "source": "mark",
               "metadata": {"from_mark": True}},
+        headers={"Authorization": f"Bearer {api_mod.SETTINGS.token}"},
     )
     assert r.status_code == 200
     body = r.json()

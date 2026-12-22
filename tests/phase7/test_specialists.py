@@ -100,6 +100,24 @@ def test_verification_does_not_pass_without_evidence(runtime):
     assert not any(tc["status"] == "passed" for tc in result.result["test_cases"])
 
 
+def test_planning_uses_native_output_for_ollama(runtime):
+    from pydantic_ai.models.ollama import OllamaModel
+    from pydantic_ai.output import NativeOutput
+    from pydantic_ai.providers.ollama import OllamaProvider
+
+    from agent_runtime.agents.engineering_specialists import PlanningAgent
+    from master.model_gateway import ModelGateway
+
+    rt, pos, proj, broker = runtime
+    agent = PlanningAgent(gateway=ModelGateway())
+    model = OllamaModel(
+        "qwen2.5:3b",
+        provider=OllamaProvider(base_url="http://127.0.0.1:11434/v1"),
+    )
+    built = agent._build_agent(model)
+    assert isinstance(built.output_type, NativeOutput)
+
+
 def test_missing_description_fails(runtime):
     rt, pos, proj, broker = runtime
     # AgentTask requires min_length description — use whitespace via model_construct bypass?

@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from .store import BrokerStateStore
+
 
 @dataclass
 class ApprovalToken:
@@ -45,11 +47,12 @@ class ApprovalToken:
 
 
 class ApprovalStore:
-    """In-memory Broker-owned approval store (single-use, expiring)."""
+    """Broker-owned approval store. Durable when a BrokerStateStore is supplied."""
 
-    def __init__(self) -> None:
+    def __init__(self, store: BrokerStateStore | None = None) -> None:
         self._lock = threading.Lock()
         self._tokens: dict[str, ApprovalToken] = {}
+        self._store = store
 
     def mint(
         self,
@@ -83,11 +86,22 @@ class ApprovalStore:
             expires_at=time.time() + float(ttl_s),
             metadata=dict(metadata or {}),
         )
+        if self._store is not None:
+            self._store.put_approval(token.to_dict())
         with self._lock:
             self._tokens[token.token_id] = token
         return token
 
     def peek(self, token_id: str) -> Optional[ApprovalToken]:
+        if self._store is not None:
+            row = self._store.get_approval(token_id)
+            if row is None:
+                return None
+            return ApprovalToken(**{k: row[k] for k in (
+                "token_id", "operation", "project_id", "board_id", "device_identity",
+                "artifact_sha256", "programmer", "memory_address", "erase_required",
+                "expires_at", "used", "created_at", "metadata",
+            )})
         with self._lock:
             return self._tokens.get(token_id)
 
@@ -106,34 +120,44 @@ class ApprovalStore:
     ) -> ApprovalToken:
         if not token_id:
             raise PermissionError("L3 operation requires approval_id")
-        with self._lock:
-            token = self._tokens.get(token_id)
-            if token is None:
-                raise PermissionError("unknown or invalid approval_id")
-            if token.used:
+        token = self.peek(token_id)
+        if token is None:
+            raise PermissionError("unknown or invalid approval_id")
+        if token.used:
+            raise PermissionError("approval already used")
+        if time.time() > token.expires_at:
+            raise PermissionError("approval expired")
+        if token.operation != operation:
+            raise PermissionError("approval operation mismatch")
+        if project_id and token.project_id != project_id:
+            raise PermissionError("approval project_id mismatch")
+        if token.board_id != board_id:
+            raise PermissionError("approval board_id mismatch")
+        if token.device_identity != device_identity:
+            raise PermissionError("approval device_identity mismatch")
+        if token.artifact_sha256 != (artifact_sha256 or "").strip().lower():
+            raise PermissionError("approval artifact_sha256 mismatch")
+        if token.programmer != programmer:
+            raise PermissionError("approval programmer mismatch")
+        if token.memory_address != memory_address:
+            raise PermissionError("approval memory_address mismatch")
+        if bool(token.erase_required) != bool(erase_required):
+            raise PermissionError("approval erase_required mismatch")
+        if self._store is not None:
+            if not self._store.consume_approval(token_id):
                 raise PermissionError("approval already used")
-            if time.time() > token.expires_at:
-                raise PermissionError("approval expired")
-            if token.operation != operation:
-                raise PermissionError("approval operation mismatch")
-            if project_id and token.project_id != project_id:
-                raise PermissionError("approval project_id mismatch")
-            if token.board_id != board_id:
-                raise PermissionError("approval board_id mismatch")
-            if token.device_identity != device_identity:
-                raise PermissionError("approval device_identity mismatch")
-            if token.artifact_sha256 != (artifact_sha256 or "").strip().lower():
-                raise PermissionError("approval artifact_sha256 mismatch")
-            if token.programmer != programmer:
-                raise PermissionError("approval programmer mismatch")
-            if token.memory_address != memory_address:
-                raise PermissionError("approval memory_address mismatch")
-            if bool(token.erase_required) != bool(erase_required):
-                raise PermissionError("approval erase_required mismatch")
             token.used = True
             return token
+        with self._lock:
+            current = self._tokens.get(token_id)
+            if current is None or current.used:
+                raise PermissionError("approval already used")
+            current.used = True
+            return current
 
     def invalidate(self, token_id: str) -> bool:
+        if self._store is not None:
+            return self._store.invalidate_approval(token_id)
         with self._lock:
             tok = self._tokens.pop(token_id, None)
             return tok is not None

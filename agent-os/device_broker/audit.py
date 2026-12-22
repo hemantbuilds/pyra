@@ -136,3 +136,14 @@ class AuditLog:
         for r in rows:
             out.append({k: r[k] for k in r.keys()})
         return out
+
+    def unfinished_operations(self) -> list[dict[str, Any]]:
+        """Return operations whose latest recorded status is still executing."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM audit_events ORDER BY rowid"
+            ).fetchall()
+        latest: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            latest[row["operation_id"]] = {k: row[k] for k in row.keys()}
+        return [event for event in latest.values() if event.get("status") == AuditStatus.EXECUTING.value]

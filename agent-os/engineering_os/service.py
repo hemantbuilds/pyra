@@ -69,6 +69,35 @@ class EngineeringOS:
         result["artifact_path"] = artifact_path
         return result
 
+    def run_engineering_workflow(
+        self,
+        *,
+        project: dict[str, Any],
+        request_text: str,
+        project_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+        confirm_id: Optional[str] = None,
+        confirm_approved: bool = False,
+        skip_live_discovery: bool = False,
+        inject_usb: list[dict[str, Any]] | None = None,
+        inject_serial: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """ACR-005: Engineering OS owns deterministic Phase 7 stage execution."""
+        from .phase7_workflow import run_engineering_workflow
+
+        return run_engineering_workflow(
+            self,
+            project=project,
+            request_text=request_text,
+            project_id=project_id or project.get("id"),
+            session_id=session_id,
+            confirm_id=confirm_id,
+            confirm_approved=confirm_approved,
+            skip_live_discovery=skip_live_discovery,
+            inject_usb=inject_usb,
+            inject_serial=inject_serial,
+        )
+
     def _save_report(self, project_id: str, report: dict[str, Any], *, prefix: str) -> Optional[str]:
         return self._save_text(
             project_id,

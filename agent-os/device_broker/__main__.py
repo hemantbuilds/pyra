@@ -19,7 +19,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from device_broker.broker import DeviceBroker
-from device_broker.mcp.server import serve_stdio
+from device_broker.mcp.server import McpStdioServer
 from device_broker.policy import BrokerPolicy
 
 
@@ -41,8 +41,11 @@ def main() -> None:
         broker = DeviceBroker(policy)
 
     # Log to stderr so stdout stays clean for MCP JSON-RPC
-    print(f"pyra-device-broker MCP stdio ready work_root={work}", file=sys.stderr)
-    serve_stdio(broker)
+    print(
+        f"pyra-device-broker MCP stdio ready work_root={work} auth=required",
+        file=sys.stderr,
+    )
+    McpStdioServer(broker, work_root=work).serve_forever()
 
 
 if __name__ == "__main__":

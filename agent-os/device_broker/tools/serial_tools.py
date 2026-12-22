@@ -104,6 +104,10 @@ def serial_capture_passive(
     if limit <= 0 or limit > 64_000:
         raise ValueError("max_bytes out of range")
 
+    identity = broker.resolve_device_identity(device)
+    owner = getattr(broker, "_call_principal", None) or "broker"
+    broker.reservations.acquire(identity, owner=str(owner), device_path=device)
+
     started_at = datetime.now(timezone.utc).isoformat()
     t0 = time.monotonic()
     settings = {
@@ -116,10 +120,13 @@ def serial_capture_passive(
         "max_bytes": limit,
     }
 
-    if broker._serial_backend is not None:
-        raw = broker._serial_backend(**settings)
-    else:
-        raw = _default_serial_capture(**settings)
+    try:
+        if broker._serial_backend is not None:
+            raw = broker._serial_backend(**settings)
+        else:
+            raw = _default_serial_capture(**settings)
+    finally:
+        broker.reservations.release(identity, owner=str(owner))
 
     elapsed = round(time.monotonic() - t0, 3)
     data = bytes(raw.get("data") or b"")[:limit]

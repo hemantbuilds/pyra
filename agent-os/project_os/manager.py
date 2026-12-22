@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import store
+from .backup import create_backup, restore_backup
 from .db import connect, meta_get, meta_set
+from .migrations import current_version
 from .errors import ConflictError, NotFoundError, ProjectOSError, ValidationError
 from .ids import new_id, slugify, utc_now
 
@@ -40,6 +42,19 @@ class ProjectOS:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    def schema_version(self) -> int:
+        with self._lock:
+            return current_version(self._conn)
+
+    def backup(self, dest_dir: Path | str) -> dict:
+        with self._lock:
+            self._conn.commit()
+            return create_backup(self.work_root, Path(dest_dir))
+
+    @staticmethod
+    def restore(backup_dir: Path | str, target_root: Path | str) -> dict:
+        return restore_backup(Path(backup_dir), Path(target_root))
 
     # ── projects ─────────────────────────────────────────────────────────────
 

@@ -323,6 +323,7 @@ def test_fastapi_dot_discovery(monkeypatch, pos):
             "source": "mark",
             "metadata": {"from_mark": True},
         },
+        headers={"Authorization": f"Bearer {api_mod.SETTINGS.token}"},
     )
     assert r.status_code == 200
     body = r.json()

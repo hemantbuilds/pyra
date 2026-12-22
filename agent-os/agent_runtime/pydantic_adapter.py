@@ -13,6 +13,8 @@ from typing import Any, Callable, Optional, TypeVar
 
 from pydantic import BaseModel, ValidationError
 from pydantic_ai import Agent, RunContext
+from pydantic_ai.models.ollama import OllamaModel
+from pydantic_ai.output import NativeOutput
 
 from master.model_gateway import ModelGateway, ProviderError
 
@@ -107,10 +109,14 @@ class PydanticAISpecialistAgent(SpecialistAgent):
         )
 
     def _build_agent(self, model) -> Agent[SpecialistDeps, Any]:
+        # Match ResearchAgent: Ollama json_schema NativeOutput is more reliable
+        # on this host than unconstrained JSON. TestModel does not support NativeOutput.
+        schema = self.output_type()
+        output: Any = NativeOutput(schema) if isinstance(model, OllamaModel) else schema
         agent: Agent[SpecialistDeps, Any] = Agent(
             model,
             deps_type=SpecialistDeps,
-            output_type=self.output_type(),
+            output_type=output,
             instructions=self.system_instructions(),
         )
         for builder in self.tool_builders():

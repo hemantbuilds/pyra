@@ -14,6 +14,7 @@ class AuditStatus(str, Enum):
     EXECUTING = "executing"
     COMPLETED = "completed"
     FAILED = "failed"
+    UNCERTAIN = "uncertain"
 
 
 @dataclass

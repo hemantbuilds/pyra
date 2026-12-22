@@ -244,9 +244,24 @@ def test_secret_redaction():
 
 def test_mcp_tools_list_and_call(broker, pos):
     pos.create("Alpha", make_active=True)
+    from device_broker.mcp.auth import provision_client
+
+    provision_client(
+        pos.work_root,
+        client_id="mcp-reg-client",
+        principal="mcp-stdio",
+        token="mcp-reg-token",
+    )
     infile = StringIO()
     outfile = StringIO()
-    server = McpStdioServer(broker, infile=infile, outfile=outfile)
+    server = McpStdioServer(
+        broker,
+        infile=infile,
+        outfile=outfile,
+        client_id="mcp-reg-client",
+        token="mcp-reg-token",
+        work_root=pos.work_root,
+    )
 
     server.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     server.handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -257,14 +272,15 @@ def test_mcp_tools_list_and_call(broker, pos):
         "params": {
             "name": "get_system_info",
             "arguments": {},
-            "_meta": {"max_level": "L0", "principal": "mcp-test"},
+            "_meta": {"project_id": None},
         },
     })
     lines = [json.loads(l) for l in outfile.getvalue().strip().splitlines()]
     assert lines[0]["result"]["serverInfo"]["name"] == "pyra-device-broker"
     names = [t["name"] for t in lines[1]["result"]["tools"]]
     assert "list_directory" in names
-    assert "run_allowed_command" in names
+    assert "run_allowed_command" not in names
+    assert "program_firmware" not in names
     assert lines[2]["result"]["isError"] is False
     payload = lines[2]["result"]["structuredContent"]
     assert payload["ok"] is True
@@ -309,20 +325,23 @@ def test_fastapi_broker_and_dot(monkeypatch, pos):
     pos.create("Alpha", make_active=True)
     monkeypatch.setattr(api_mod.gateway, "ollama_reachable", lambda: False)
     client = TestClient(api_mod.app)
+    auth = {"Authorization": f"Bearer {api_mod.SETTINGS.token}"}
 
-    r = client.get("/broker/v1/tools")
+    r = client.get("/broker/v1/tools", headers=auth)
     assert r.status_code == 200
     assert any(t["name"] == "list_directory" for t in r.json()["tools"])
 
     r = client.post(
         "/broker/v1/call",
-        json={"tool": "get_system_info", "arguments": {}, "max_level": "L0"},
+        json={"tool": "get_system_info", "arguments": {}},
+        headers=auth,
     )
     assert r.status_code == 200 and r.json()["ok"] is True
 
     r = client.post(
         "/dot/v1/interact",
         json={"text": "list broker tools", "source": "mark", "metadata": {"from_mark": True}},
+        headers=auth,
     )
     assert r.status_code == 200
     assert r.json()["capability"] == "device_broker"

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "pyra-device-broker": {
+      "command": "/home/hem/pyra/agent-os/.venv/bin/python",
+      "args": ["-m", "device_broker"],
+      "env": {
+        "PYRA_WORK_ROOT": "/home/hem/PyraWork",
+        "PYRA_BROKER_MAX_LEVEL": "L0",
+        "PYRA_MCP_CLIENT_ID": "<provisioned-client-id>",
+        "PYRA_MCP_TOKEN": "<provisioned-token>"
+      }
+    }
+  }
+}

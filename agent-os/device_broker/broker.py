@@ -7,13 +7,15 @@ import shutil
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, FrozenSet, Optional
 
 from .audit import AuditLog, new_operation_id
 from .paths import PathJailError, resolve_in_roots
 from .approval import ApprovalStore
+from .reservation import DeviceReservationStore, composite_identity
+from .store import BrokerStateStore
 from .permissions import (
     ENGINEERING_OS_L2_TOOLS,
     ENGINEERING_OS_L3_TOOLS,
@@ -38,6 +40,11 @@ class BrokerSession:
     max_level: PermissionLevel
     l2_tools: FrozenSet[str] = field(default_factory=frozenset)
     l3_tools: FrozenSet[str] = field(default_factory=frozenset)
+    created_at: float = 0.0
+    expires_at: float = 0.0
+    project_scope: Optional[str] = None
+    resource_scope: Optional[str] = None
+    revoked_at: Optional[float] = None
 
 
 class DeviceBroker:
@@ -61,14 +68,25 @@ class DeviceBroker:
         self._sessions: dict[str, BrokerSession] = {}
         self._build_locks: dict[str, threading.Lock] = {}
         self._build_locks_guard = threading.Lock()
-        self.approvals = ApprovalStore()
+        self.state = BrokerStateStore(self.policy.work_root / "broker_state.db")
+        self.approvals = ApprovalStore(self.state)
+        self.reservations = DeviceReservationStore(self.policy.work_root / "broker_reservations.db")
+        self._device_identity_map: dict[str, str] = {}
+        self.session_ttl_s = 8 * 3600.0
         # Injectable L3 backends for tests (fail-closed when unset).
         self._program_runner = None
         self._erase_runner = None
         self.registry: ToolRegistry = build_default_registry(self)
+        try:
+            self.reservations.recover_stale()
+        except PermissionError:
+            pass
+        self.recover_uncertain_operations()
 
     def close(self) -> None:
         self.audit.close()
+        self.state.close()
+        self.reservations.close()
         self._sessions.clear()
 
     def create_client(
@@ -105,14 +123,31 @@ class DeviceBroker:
         if tools_l3 and principal != ENGINEERING_OS_PRINCIPAL:
             raise PermissionError("L3 tool grants are reserved for engineering_os")
         sid = secrets.token_hex(16)
-        self._sessions[sid] = BrokerSession(
+        now = time.time()
+        session = BrokerSession(
             session_id=sid,
             principal=principal,
             client_name=client,
             max_level=ml,
             l2_tools=tools_l2,
             l3_tools=tools_l3,
+            created_at=now,
+            expires_at=now + float(self.session_ttl_s),
         )
+        self.state.put_session({
+            "session_id": sid,
+            "principal": principal,
+            "client_name": client,
+            "max_level": int(ml),
+            "l2_tools": tools_l2,
+            "l3_tools": tools_l3,
+            "project_scope": None,
+            "resource_scope": None,
+            "created_at": session.created_at,
+            "expires_at": session.expires_at,
+            "revoked_at": None,
+        })
+        self._sessions[sid] = session
         return BrokerClient(
             self,
             session_id=sid,
@@ -138,6 +173,87 @@ class DeviceBroker:
     def mint_erase_approval(self, **kwargs):
         """Mint a Broker-owned erase approval (separate from programming)."""
         return self.approvals.mint(operation="erase_flash", erase_required=True, **kwargs)
+
+    def _load_session(self, session_id: str) -> Optional[BrokerSession]:
+        try:
+            row = self.state.get_session(session_id)
+        except PermissionError:
+            return None
+        if row is None:
+            return None
+        now = time.time()
+        if row.get("revoked_at") is not None:
+            return None
+        if now > float(row["expires_at"]):
+            return None
+        session = BrokerSession(
+            session_id=row["session_id"],
+            principal=row["principal"],
+            client_name=row["client_name"],
+            max_level=PermissionLevel.parse(int(row["max_level"])),
+            l2_tools=frozenset(row["l2_tools"]),
+            l3_tools=frozenset(row["l3_tools"]),
+            created_at=float(row["created_at"]),
+            expires_at=float(row["expires_at"]),
+            project_scope=row.get("project_scope"),
+            resource_scope=row.get("resource_scope"),
+            revoked_at=row.get("revoked_at"),
+        )
+        self._sessions[session_id] = session
+        return session
+
+    def recover_uncertain_operations(self) -> list[str]:
+        """Mark in-progress operations as uncertain after restart. Never treat as success."""
+        recovered: list[str] = []
+        try:
+            unfinished = self.audit.unfinished_operations()
+        except Exception:
+            return recovered
+        for event in unfinished:
+            op_id = str(event.get("operation_id") or "")
+            if not op_id:
+                continue
+            self.audit.record(
+                operation_id=op_id,
+                status=AuditStatus.UNCERTAIN,
+                principal=str(event.get("principal") or "broker"),
+                client=str(event.get("client") or "broker"),
+                tool=str(event.get("tool") or "unknown"),
+                level=str(event.get("level") or "?"),
+                args={},
+                project_id=event.get("project_id"),
+                error="operation outcome uncertain after process restart; not treated as success and not retried",
+            )
+            recovered.append(op_id)
+        return recovered
+
+    def revoke_session(self, session_id: str) -> bool:
+        self._sessions.pop(session_id, None)
+        return self.state.revoke_session(session_id)
+
+    def resolve_device_identity(self, device: str) -> str:
+        if device in self._device_identity_map:
+            return self._device_identity_map[device]
+        from .tools.discovery_tools import _serial_sysfs_usb
+
+        info = {}
+        try:
+            info = _serial_sysfs_usb(Path(device))
+        except Exception:
+            info = {}
+        if info.get("vid") and info.get("pid"):
+            return composite_identity(
+                vid=str(info.get("vid") or ""),
+                pid=str(info.get("pid") or ""),
+                serial=str(info.get("serial") or ""),
+                busnum=str(info.get("busnum") or ""),
+                devpath=str(info.get("devpath") or ""),
+                sysfs_path=str(info.get("sysfs_path") or ""),
+                device_class=str(info.get("bDeviceClass") or ""),
+            )
+        if self._serial_backend is not None or self._program_runner is not None:
+            return composite_identity(sysfs_path=f"testpath:{device}")
+        raise PermissionError(f"unable to resolve stable device identity for {device}")
 
     def workspace_build_lock(self, workspace_key: str) -> threading.Lock:
         with self._build_locks_guard:
@@ -267,9 +383,33 @@ class DeviceBroker:
         # with an explicit tool grant. Caller-supplied principal strings are not trust.
         session: Optional[BrokerSession] = None
         if ctx.session_id:
-            session = self._sessions.get(ctx.session_id)
+            session = self._load_session(ctx.session_id)
+            if session is None:
+                return self._deny(
+                    op_id, ctx, tool_name, required.label(), args, project_id,
+                    "permission denied: unknown, expired or revoked session",
+                )
+            claimed_principal = (ctx.principal or "").strip()
+            claimed_client = (ctx.client or "").strip()
+            if claimed_principal and claimed_principal != session.principal:
+                return self._deny(
+                    op_id, ctx, tool_name, required.label(), args, project_id,
+                    "permission denied: session principal mismatch",
+                )
+            if claimed_client and claimed_client != session.client_name:
+                return self._deny(
+                    op_id, ctx, tool_name, required.label(), args, project_id,
+                    "permission denied: session client mismatch",
+                )
+            ctx = replace(ctx, principal=session.principal, client=session.client_name)
+            self._call_principal = ctx.principal
         if session is not None and max_level > session.max_level:
             max_level = session.max_level
+        if session is not None and session.project_scope and project_id and session.project_scope != project_id:
+            return self._deny(
+                op_id, ctx, tool_name, required.label(), args, project_id,
+                "permission denied: session project scope mismatch",
+            )
 
         if required >= PermissionLevel.L3:
             if session is None:

@@ -121,6 +121,7 @@ def test_fastapi_dot_endpoint(monkeypatch):
     r = client.post(
         "/dot/v1/interact",
         json={"text": "what can you do", "source": "mark", "metadata": {"from_mark": True}},
+        headers={"Authorization": f"Bearer {api_mod.SETTINGS.token}"},
     )
     assert r.status_code == 200
     body = r.json()
